@@ -102,17 +102,9 @@ function initializeDb(database: Database) {
   const result = database.exec('SELECT COUNT(*) as count FROM products');
   const count = result[0]?.values[0]?.[0] as number;
 
-  const userResult = database.exec('SELECT COUNT(*) as count FROM users WHERE role = "manager"');
-  const managerCount = userResult[0]?.values[0]?.[0] as number;
-
-  if (managerCount === 0) {
-    // Generate a simple bcrypt hash for "manager123"
-    // $2a$10$NB2/mySF138E1qbxC2fwDeN4x5xxUPPtz6KE1jEg4wBPs.xthGsX.
-    database.run(
-      'INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)',
-      ['Inventory Manager', 'manager@freshcart.com', '0000000000', '$2a$10$NB2/mySF138E1qbxC2fwDeN4x5xxUPPtz6KE1jEg4wBPs.xthGsX.', 'manager']
-    );
-  }
+  // Manager accounts are provisioned only through the configured server-side
+  // MANAGER_EMAIL and MANAGER_PASSWORD environment variables. Never seed a
+  // predictable public manager credential into a fresh database.
 
   if (count === 0) {
     const products = [
