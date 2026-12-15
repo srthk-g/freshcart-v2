@@ -37,6 +37,8 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 The previous predictable demo manager credentials have been removed. Existing sessions signed with the old unsigned user-ID cookie are invalidated; users must sign in again.
 
+**Remaining security work:** Socket.IO delivery-tracking rooms and chat events still need signed-session and per-order ownership checks. Do not use realtime tracking with real customer/order data until that work and runtime tests are complete.
+
 ## Getting Started
 
 ```bash
