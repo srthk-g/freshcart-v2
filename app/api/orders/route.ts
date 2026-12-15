@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
+import { verifySessionToken } from '@/lib/session';
 
 export async function GET(request: NextRequest) {
   try {
-    const sessionId = request.cookies.get('session')?.value;
-    if (!sessionId) {
+    const userId = verifySessionToken(request.cookies.get('session')?.value);
+    if (!userId) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
     const db = await getDb();
     const result = db.exec(
       'SELECT id, total_price, status, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC',
-      [Number(sessionId)]
+      [userId]
     );
 
     if (result.length === 0) {
@@ -34,47 +35,52 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const sessionId = request.cookies.get('session')?.value;
-    if (!sessionId) {
+    const userId = verifySessionToken(request.cookies.get('session')?.value);
+    if (!userId) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
-    const { items, deliveryAddress, deliveryNote, deliveryLatitude, deliveryLongitude } = await request.json();
-    if (!items || items.length === 0) {
+    const body = await request.json();
+    const { items, deliveryAddress, deliveryNote, deliveryLatitude, deliveryLongitude } = body;
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
       return NextResponse.json({ error: 'No items in order' }, { status: 400 });
     }
 
-    const orderLatitude = typeof deliveryLatitude === 'number' && !Number.isNaN(deliveryLatitude)
-      ? deliveryLatitude
-      : 19.0760;
-    const orderLongitude = typeof deliveryLongitude === 'number' && !Number.isNaN(deliveryLongitude)
-      ? deliveryLongitude
-      : 72.8777;
+    const orderLatitude = typeof deliveryLatitude === 'number' && Number.isFinite(deliveryLatitude) && deliveryLatitude >= -90 && deliveryLatitude <= 90 ? deliveryLatitude : 19.0760;
+    const orderLongitude = typeof deliveryLongitude === 'number' && Number.isFinite(deliveryLongitude) && deliveryLongitude >= -180 && deliveryLongitude <= 180 ? deliveryLongitude : 72.8777;
 
     const db = await getDb();
 
-    // Verify stock availability
-    for (const item of items) {
-      const result = db.exec('SELECT stock FROM products WHERE id = ?', [item.id]);
-      if (result.length === 0 || result[0].values.length === 0) {
-        return NextResponse.json({ error: `Product ${item.name} not found` }, { status: 400 });
+    // Validate cart and calculate prices from the database, never from client input.
+    const verifiedItems: { id: number; name: string; price: number; quantity: number }[] = [];
+    for (const item of verifiedItems) {
+      const productId = Number(item?.id);
+      const quantity = Number(item?.quantity);
+      if (!Number.isSafeInteger(productId) || productId <= 0 || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 99) {
+        return NextResponse.json({ error: 'Invalid cart item.' }, { status: 400 });
       }
-      const stock = result[0].values[0][0] as number;
-      if (stock < item.quantity) {
-        return NextResponse.json({ error: `${item.name} is out of stock` }, { status: 400 });
+      const productResult = db.exec('SELECT id, name, price, stock FROM products WHERE id = ?', [productId]);
+      if (productResult.length === 0 || productResult[0].values.length === 0) {
+        return NextResponse.json({ error: 'A product in your cart is unavailable.' }, { status: 400 });
       }
+      const product = productResult[0].values[0];
+      const stock = Number(product[3]);
+      if (stock < quantity) {
+        return NextResponse.json({ error: `${String(product[1])} is out of stock` }, { status: 400 });
+      }
+      verifiedItems.push({ id: Number(product[0]), name: String(product[1]), price: Number(product[2]), quantity });
     }
 
-    // Calculate total
-    const totalPrice = items.reduce((sum: number, item: { price: number; quantity: number }) =>
-      sum + item.price * item.quantity, 0
-    );
+    const totalPrice = verifiedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    if (!Number.isFinite(totalPrice) || totalPrice <= 0) {
+      return NextResponse.json({ error: 'Invalid order total.' }, { status: 400 });
+    }
 
     // Create order with address, selected delivery coordinates, and note
     db.run(
       'INSERT INTO orders (user_id, total_price, status, latitude, longitude, delivery_address, delivery_note) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
-        Number(sessionId),
+        userId,
         totalPrice,
         'Order Placed',
         orderLatitude,
