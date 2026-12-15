@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
+import { verifySessionToken } from '@/lib/session';
 
 export async function POST(request: NextRequest) {
   try {
     const { name, email, subject, message } = await request.json();
 
-    if (!name || !email || !subject || !message) {
+    if (typeof name !== 'string' || typeof email !== 'string' || typeof subject !== 'string' || typeof message !== 'string' || !name.trim() || !email.trim() || !subject.trim() || !message.trim() || name.length > 100 || email.length > 254 || subject.length > 150 || message.length > 5000) {
       return NextResponse.json({ error: 'All fields are required' }, { status: 400 });
     }
 
     const db = await getDb();
-    const sessionId = request.cookies.get('session')?.value;
+    const userId = verifySessionToken(request.cookies.get('session')?.value);
 
     db.run(
       'INSERT INTO support_tickets (user_id, name, email, subject, message) VALUES (?, ?, ?, ?, ?)',
-      [sessionId ? Number(sessionId) : null, name, email, subject, message]
+      [userId, name, email, subject, message]
     );
     saveDb();
 
