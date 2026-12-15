@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, saveDb } from '@/lib/db';
 import bcrypt from 'bcryptjs';
+import { createSessionToken } from '@/lib/session';
 
 export async function POST(request: NextRequest) {
   try {
-    const { name, email, phone, password, role } = await request.json();
+    const body = await request.json();
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    const role = body.role;
 
-    if (!name || !email || !password) {
-      return NextResponse.json({ error: 'Name, email, and password are required' }, { status: 400 });
+    if (!name || name.length > 100 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254 || password.length < 10 || password.length > 128) {
+      return NextResponse.json({ error: 'Enter a valid name and email. Password must be 10–128 characters.' }, { status: 400 });
     }
 
     const db = await getDb();
@@ -19,7 +25,12 @@ export async function POST(request: NextRequest) {
     }
 
     const password_hash = await bcrypt.hash(password, 10);
-    const userRole = (role === 'partner' || request.url.includes('role=partner')) ? 'partner' : 'customer';
+    const wantsPartner = role === 'partner';
+    const inviteCode = request.headers.get('x-partner-invite-code') || body.partnerInviteCode;
+    if (wantsPartner && (!process.env.PARTNER_SIGNUP_CODE || inviteCode !== process.env.PARTNER_SIGNUP_CODE)) {
+      return NextResponse.json({ error: 'Partner registration requires a valid invitation code.' }, { status: 403 });
+    }
+    const userRole = wantsPartner ? 'partner' : 'customer';
 
     db.run(
       'INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)',
@@ -33,11 +44,11 @@ export async function POST(request: NextRequest) {
     const user = { id: row[0], name: row[1], email: row[2], phone: row[3], role: row[4] };
 
     const response = NextResponse.json({ user }, { status: 201 });
-    response.cookies.set('session', String(user.id), {
+    response.cookies.set('session', createSessionToken(user.id), {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 7,
+      maxAge: 60 * 60 * 8,
       path: '/',
     });
 
