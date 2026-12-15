@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { verifySessionToken } from '@/lib/session';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const sessionId = request.cookies.get('session')?.value;
-    if (!sessionId) {
+    const userId = verifySessionToken(request.cookies.get('session')?.value);
+    if (!userId) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
@@ -16,7 +17,7 @@ export async function GET(
 
     const orderResult = db.exec(
       'SELECT id, user_id, total_price, status, latitude, longitude, created_at, delivery_address, delivery_note FROM orders WHERE id = ? AND user_id = ?',
-      [orderId, Number(sessionId)]
+      [orderId, userId]
     );
 
     if (orderResult.length === 0 || orderResult[0].values.length === 0) {
