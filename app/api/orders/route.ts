@@ -42,6 +42,9 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { items, deliveryAddress, deliveryNote, deliveryLatitude, deliveryLongitude } = body;
+    if ((deliveryAddress !== undefined && (typeof deliveryAddress !== 'string' || deliveryAddress.length > 500)) || (deliveryNote !== undefined && (typeof deliveryNote !== 'string' || deliveryNote.length > 500))) {
+      return NextResponse.json({ error: 'Delivery address or note is too long.' }, { status: 400 });
+    }
     if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
       return NextResponse.json({ error: 'No items in order' }, { status: 400 });
     }
@@ -53,7 +56,7 @@ export async function POST(request: NextRequest) {
 
     // Validate cart and calculate prices from the database, never from client input.
     const verifiedItems: { id: number; name: string; price: number; quantity: number }[] = [];
-    for (const item of verifiedItems) {
+    for (const item of items) {
       const productId = Number(item?.id);
       const quantity = Number(item?.quantity);
       if (!Number.isSafeInteger(productId) || productId <= 0 || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 99) {
@@ -95,7 +98,7 @@ export async function POST(request: NextRequest) {
     const orderId = orderResult[0].values[0][0] as number;
 
     // Insert items and update stock
-    for (const item of items) {
+    for (const item of verifiedItems) {
       db.run(
         'INSERT INTO order_items (order_id, product_id, quantity, price) VALUES (?, ?, ?, ?)',
         [orderId, item.id, item.quantity, item.price]
