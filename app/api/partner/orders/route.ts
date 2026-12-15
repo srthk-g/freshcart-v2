@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { verifySessionToken } from '@/lib/session';
 
 export async function GET(request: NextRequest) {
   try {
-    const sessionId = request.cookies.get('session')?.value;
-    if (!sessionId) {
+    const userId = verifySessionToken(request.cookies.get('session')?.value);
+    if (!userId) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
     const db = await getDb();
-    const userResult = db.exec('SELECT role FROM users WHERE id = ?', [Number(sessionId)]);
+    const userResult = db.exec('SELECT role FROM users WHERE id = ?', [userId]);
     if (userResult.length === 0 || userResult[0].values[0][0] !== 'partner') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
       SELECT id, total_price, status, latitude, longitude, delivery_address, delivery_note, created_at 
       FROM orders 
       WHERE partner_id = ? AND status != 'Delivered'
-    `, [Number(sessionId)]);
+    `, [userId]);
 
     const formatOrders = (result: any) => {
       if (result.length === 0) return [];
