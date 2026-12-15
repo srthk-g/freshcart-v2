@@ -19,7 +19,23 @@ A full-stack grocery delivery platform with real-time order tracking using a liv
 - **Database**: SQLite (via sql.js)
 - **Real-time**: Socket.IO
 - **Map**: Leaflet.js + OpenStreetMap
-- **Auth**: bcryptjs + HTTP-only cookies
+- **Auth**: bcryptjs password hashes + HMAC-signed HTTP-only session cookies
+
+## Environment Configuration
+
+Create a `.env.local` file for local development and configure the same values in your hosting provider:
+
+- `SESSION_SECRET`: A long, random secret used to sign authentication cookies. Required in production.
+- `MANAGER_EMAIL` and `MANAGER_PASSWORD`: Optional first-run manager account provisioning. Use a unique password of at least 12 characters.
+- `PARTNER_SIGNUP_CODE`: Optional invitation code required to register delivery-partner accounts. Without it, partner self-registration is disabled.
+
+Generate a session secret with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+The previous predictable demo manager credentials have been removed. Existing sessions signed with the old unsigned user-ID cookie are invalidated; users must sign in again.
 
 ## Getting Started
 
