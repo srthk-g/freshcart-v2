@@ -94,3 +94,14 @@ The `render.yaml` file is included for automatic configuration.
 │   └── api/               # API routes
 └── render.yaml            # Render.com config
 ```
+
+## Demo Login & Roles
+
+FreshCart v2 does not ship with a fixed public demo username/password.
+
+- **Customer:** Create an account using the Sign Up page, then log in normally.
+- **Manager:** Provision the first manager account using the server-side `MANAGER_EMAIL` and `MANAGER_PASSWORD` environment variables. Use a unique password of at least 12 characters. Do not publish these values in this README or expose them through a `NEXT_PUBLIC_*` variable.
+- **Delivery partner:** Partner registration requires the server-side `PARTNER_SIGNUP_CODE`. Set this value privately, then use it during partner registration. Do not publish the invitation code.
+
+The predictable historical manager seed has been removed from the database initialization code. Existing local databases should be checked for old demo manager records before use. Use fictional customer data and test orders only.
+
